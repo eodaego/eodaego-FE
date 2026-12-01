@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:eodaego/core/constants/dogam_category.dart';
+import 'package:eodaego/core/providers/onboarding_seen_provider.dart';
 import 'package:eodaego/features/auth/domain/entities/auth_result_entity.dart';
 import 'package:eodaego/features/auth/presentation/providers/auth_provider.dart';
 import 'package:eodaego/features/collection/domain/entities/catalog_summary_entity.dart';
@@ -191,5 +192,48 @@ void main() {
         expect(handle.currentPath, RoutePaths.home);
       },
     );
+  });
+
+  group('router redirect 첫 실행 소개', () {
+    final firstRun = [onboardingSeenProvider.overrideWith((ref) => false)];
+
+    testWidgets('소개를 안 봤고 로그인 전이면 어느 화면이든 소개로 간다', (tester) async {
+      final handle = await _buildRouterAt(
+        tester,
+        null,
+        RoutePaths.home,
+        extraOverrides: firstRun,
+      );
+
+      expect(handle.currentPath, RoutePaths.onboarding);
+    });
+
+    testWidgets('소개를 이미 봤으면 로그인 전에는 로그인으로 간다', (tester) async {
+      final handle = await _buildRouterAt(tester, null, RoutePaths.home);
+
+      expect(handle.currentPath, RoutePaths.login);
+    });
+
+    testWidgets('소개를 안 봤어도 점검 안내는 소개보다 먼저 보인다', (tester) async {
+      final handle = await _buildRouterAt(
+        tester,
+        null,
+        RoutePaths.maintenance,
+        extraOverrides: firstRun,
+      );
+
+      expect(handle.currentPath, RoutePaths.maintenance);
+    });
+
+    testWidgets('이미 로그인한 사용자는 소개를 안 봤어도 거치지 않는다', (tester) async {
+      final handle = await _buildRouterAt(
+        tester,
+        onboardedUser,
+        RoutePaths.home,
+        extraOverrides: firstRun,
+      );
+
+      expect(handle.currentPath, RoutePaths.home);
+    });
   });
 }

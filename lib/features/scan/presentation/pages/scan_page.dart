@@ -8,7 +8,10 @@ import '../../../../core/constants/dogam_category.dart';
 import '../../../../core/constants/spacing_and_radius.dart';
 import '../../../../core/constants/text_styles.dart';
 import '../../../../core/providers/guest_mode_provider.dart';
+import '../../../../core/providers/onboarding_seen_provider.dart';
 import '../../../../core/services/permission/location_permission_service.dart';
+import '../../../../core/storage/onboarding_prefs.dart';
+import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/category_chip.dart';
 import '../../../../core/widgets/dialogs/login_gate_dialog.dart';
 import '../../../../core/widgets/loading_cat.dart';
@@ -24,6 +27,16 @@ const scanCameraDeniedMessage = '카메라를 허용하면 사진을 찍을 수 
 const scanOpenSettingsLabel = '설정 열기';
 const scanCameraUnavailableMessage = '이 기기에서는 카메라를 쓸 수 없어요';
 const scanShutterLabel = '사진 찍기';
+const scanPrimerTitle = '친구를 찍으려면\n카메라가 필요해요';
+const scanPrimerBody = '찍은 사진은 누군지 알아보는 데만 써요. 곧 나오는 창에서 \'허용\'을 눌러 주세요.';
+const scanPrimerButton = '계속하기';
+
+/// 인식을 기다리는 동안 무엇을 살펴보는지 알리는 한 줄 — 종류마다 다르다.
+String scanWaitingCaption(DogamCategory c) => switch (c) {
+  DogamCategory.animal => '털 색, 모양, 크기를 살펴봐요',
+  DogamCategory.plant => '잎 모양과 색을 살펴봐요',
+  DogamCategory.place => '건물 모양과 주변을 살펴봐요',
+};
 
 /// 종류 이름 뒤 조사 — 받침이 있으면 '이', 없으면 '가'.
 String _subject(DogamCategory c) =>
@@ -48,6 +61,9 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   final _cameraKey = GlobalKey<ScanCameraViewState>();
   final _cameraStatus = ValueNotifier(ScanCameraStatus.loading);
   late DogamCategory _category = widget.initialCategory;
+
+  /// 처음 촬영하는 사람에게 시스템 권한 창 전에 이유를 먼저 알린다.
+  late bool _primerPending = !ref.read(cameraPrimerSeenProvider);
   bool _busy = false;
   String? _error;
 
@@ -108,11 +124,27 @@ class _ScanPageState extends ConsumerState<ScanPage> {
       backgroundColor: AppColors.cameraBg,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: ScanCameraView(key: _cameraKey, status: _cameraStatus),
-          ),
-          if (_busy)
-            Positioned.fill(child: _WaitingOverlay(onClose: _close))
+          // 안내를 보기 전에는 카메라를 열지 않는다 — 여는 순간 권한 창이 뜬다.
+          if (!_primerPending)
+            Positioned.fill(
+              child: ScanCameraView(key: _cameraKey, status: _cameraStatus),
+            ),
+          // 안내를 보는 동안에는 촬영 화면 요소를 그리지 않는다.
+          if (_primerPending)
+            Positioned.fill(
+              child: _CameraPrimer(
+                onClose: _close,
+                onContinue: () {
+                  OnboardingPrefs.markCameraPrimerSeen();
+                  ref.read(cameraPrimerSeenProvider.notifier).state = true;
+                  setState(() => _primerPending = false);
+                },
+              ),
+            )
+          else if (_busy)
+            Positioned.fill(
+              child: _WaitingOverlay(category: _category, onClose: _close),
+            )
           else
             SafeArea(
               child: Column(
@@ -214,11 +246,96 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   }
 }
 
+/// 카메라를 열기 전 한 번 보여주는 안내 — 왜 카메라가 필요한지 먼저 말한다.
+class _CameraPrimer extends StatelessWidget {
+  const _CameraPrimer({required this.onClose, required this.onContinue});
+
+  final VoidCallback onClose;
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: AppColors.cameraBg,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Align(
+              alignment: Alignment.topLeft,
+              child: IconButton(
+                onPressed: onClose,
+                tooltip: '닫기',
+                icon: Icon(Icons.close, size: 28.w, color: AppColors.onPrimary),
+              ),
+            ),
+            const Spacer(),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg.w,
+                AppSpacing.xl.h,
+                AppSpacing.lg.w,
+                AppSpacing.lg.h,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(AppRadius.xl.r),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 72.w,
+                    height: 72.w,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.primaryTint,
+                    ),
+                    child: Icon(
+                      Icons.photo_camera_rounded,
+                      size: 38.w,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  SizedBox(height: AppSpacing.base.h),
+                  Text(
+                    scanPrimerTitle,
+                    style: AppTextStyles.display22.copyWith(
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  SizedBox(height: AppSpacing.sm.h),
+                  Text(
+                    scanPrimerBody,
+                    style: AppTextStyles.body15.copyWith(
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  SizedBox(height: AppSpacing.xl.h),
+                  AppButton(
+                    text: scanPrimerButton,
+                    width: double.infinity,
+                    textStyle: AppTextStyles.display17,
+                    onPressed: onContinue,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 사진 인식 대기 — 카메라 화면을 밝은 배경으로 덮고 고양이를 보여준다.
 /// 기다리다 그만둘 수 있게 닫기만 남긴다.
 class _WaitingOverlay extends StatelessWidget {
-  const _WaitingOverlay({required this.onClose});
+  const _WaitingOverlay({required this.category, required this.onClose});
 
+  final DogamCategory category;
   final VoidCallback onClose;
 
   @override
@@ -228,7 +345,12 @@ class _WaitingOverlay extends StatelessWidget {
       child: SafeArea(
         child: Stack(
           children: [
-            const Center(child: LoadingCat(title: scanWaitingMessage)),
+            Center(
+              child: LoadingCat(
+                title: scanWaitingMessage,
+                caption: scanWaitingCaption(category),
+              ),
+            ),
             Positioned(
               top: AppSpacing.sm.h,
               left: AppSpacing.sm.w,

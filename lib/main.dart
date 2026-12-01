@@ -10,10 +10,12 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'core/config/env_config.dart';
 import 'core/constants/app_colors.dart';
+import 'core/providers/onboarding_seen_provider.dart';
 import 'firebase_options.dart';
 import 'core/services/fcm/firebase_messaging_service.dart';
 import 'core/services/fcm/local_notifications_service.dart';
 import 'core/services/remote_config/remote_config_service.dart';
+import 'core/storage/onboarding_prefs.dart';
 import 'core/storage/secure_token_storage.dart';
 import 'router/app_router.dart';
 
@@ -98,8 +100,18 @@ void main() async {
     unawaited(RemoteConfigService.instance.initialize());
   }
 
+  // 첫 실행 소개를 봤는지 — 라우터 redirect가 동기로 읽어야 해서 미리 읽어 둔다.
+  final onboardingSeen = await OnboardingPrefs.loadSeen();
+  final cameraPrimerSeen = await OnboardingPrefs.loadCameraPrimerSeen();
+
   runApp(
-    ProviderScope(child: MyApp(isFirebaseInitialized: isFirebaseInitialized)),
+    ProviderScope(
+      overrides: [
+        onboardingSeenProvider.overrideWith((ref) => onboardingSeen),
+        cameraPrimerSeenProvider.overrideWith((ref) => cameraPrimerSeen),
+      ],
+      child: MyApp(isFirebaseInitialized: isFirebaseInitialized),
+    ),
   );
 }
 

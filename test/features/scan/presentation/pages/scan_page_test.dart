@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:eodaego/core/constants/dogam_category.dart';
 import 'package:eodaego/core/errors/app_exception.dart';
 import 'package:eodaego/core/providers/guest_mode_provider.dart';
+import 'package:eodaego/core/providers/onboarding_seen_provider.dart';
 import 'package:eodaego/core/widgets/loading_cat.dart';
 import 'package:eodaego/features/collection/presentation/providers/catalog_provider.dart';
 import 'package:eodaego/features/quiz/domain/entities/quiz_entity.dart';
@@ -11,6 +12,7 @@ import 'package:eodaego/features/quiz/presentation/providers/quiz_provider.dart'
 import 'package:eodaego/features/quiz/presentation/quiz_messages.dart';
 import 'package:eodaego/features/scan/presentation/pages/scan_page.dart';
 import 'package:eodaego/features/scan/presentation/providers/scan_camera_provider.dart';
+import 'package:eodaego/features/scan/presentation/widgets/scan_camera_view.dart';
 import 'package:eodaego/router/route_paths.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,6 +58,7 @@ Future<GoRouter> _pumpScan(
   bool guest = false,
   DogamCategory? category,
   bool viaGo = false,
+  bool primer = false,
 }) async {
   tester.view.physicalSize = const Size(393, 852);
   tester.view.devicePixelRatio = 1.0;
@@ -87,6 +90,7 @@ Future<GoRouter> _pumpScan(
         availableCameraListProvider.overrideWith((ref) async => []),
         scanMockModeProvider.overrideWithValue(true),
         guestRestrictedProvider.overrideWithValue(guest),
+        if (primer) cameraPrimerSeenProvider.overrideWith((ref) => false),
         quizRepositoryProvider.overrideWithValue(repo),
         catalogItemsProvider.overrideWith((ref) async => []),
       ],
@@ -255,5 +259,56 @@ void main() {
     expect(find.byType(ScanPage), findsNothing);
     expect(find.text(_quizPageText), findsNothing);
     expect(router.state.uri.path, '/home');
+  });
+
+  group('카메라 권한 안내', () {
+    testWidgets('first_scan_shows_primer_and_does_not_open_camera_yet', (
+      tester,
+    ) async {
+      await _pumpScan(tester, repo: _FakeQuizRepository(), primer: true);
+
+      expect(find.text(scanPrimerTitle), findsOneWidget);
+      expect(find.text(scanPrimerButton), findsOneWidget);
+      // 카메라를 여는 순간 권한 창이 뜨므로 안내를 보기 전에는 열지 않는다.
+      expect(find.byType(ScanCameraView), findsNothing);
+    });
+
+    testWidgets('continue_opens_camera_and_remembers_the_primer_was_seen', (
+      tester,
+    ) async {
+      await _pumpScan(tester, repo: _FakeQuizRepository(), primer: true);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
+      expect(container.read(cameraPrimerSeenProvider), isFalse);
+
+      await tester.tap(find.text(scanPrimerButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text(scanPrimerTitle), findsNothing);
+      expect(find.byType(ScanCameraView), findsOneWidget);
+      expect(container.read(cameraPrimerSeenProvider), isTrue);
+    });
+
+    testWidgets('primer_close_button_leaves_the_scan_page', (tester) async {
+      await _pumpScan(
+        tester,
+        repo: _FakeQuizRepository(),
+        viaGo: true,
+        primer: true,
+      );
+
+      await tester.tap(find.byTooltip('닫기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('home-page'), findsOneWidget);
+    });
+
+    testWidgets('no_primer_once_it_was_seen', (tester) async {
+      await _pumpScan(tester, repo: _FakeQuizRepository());
+
+      expect(find.text(scanPrimerTitle), findsNothing);
+      expect(find.byType(ScanCameraView), findsOneWidget);
+    });
   });
 }
