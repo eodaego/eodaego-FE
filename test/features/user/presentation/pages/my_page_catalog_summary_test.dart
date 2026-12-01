@@ -4,6 +4,7 @@ import 'package:eodaego/core/constants/dogam_category.dart';
 import 'package:eodaego/core/widgets/app_skeleton.dart';
 import 'package:eodaego/features/auth/domain/entities/auth_result_entity.dart';
 import 'package:eodaego/features/auth/presentation/providers/auth_provider.dart';
+import 'package:eodaego/features/collection/domain/entities/catalog_item_entity.dart';
 import 'package:eodaego/features/collection/domain/entities/catalog_summary_entity.dart';
 import 'package:eodaego/features/collection/presentation/providers/catalog_provider.dart';
 import 'package:eodaego/features/user/presentation/pages/my_page.dart';
@@ -38,16 +39,18 @@ class _TestAuthNotifier extends AuthNotifier {
   );
 }
 
-Widget _wrap(Override summaryOverride) => ProviderScope(
-  overrides: [
-    authNotifierProvider.overrideWith(() => _TestAuthNotifier()),
-    summaryOverride,
-  ],
-  child: ScreenUtilInit(
-    designSize: const Size(393, 852),
-    builder: (context, _) => const MaterialApp(home: MyPage()),
-  ),
-);
+Widget _wrap(Override summaryOverride, {Override? itemsOverride}) =>
+    ProviderScope(
+      overrides: [
+        authNotifierProvider.overrideWith(() => _TestAuthNotifier()),
+        summaryOverride,
+        ?itemsOverride,
+      ],
+      child: ScreenUtilInit(
+        designSize: const Size(393, 852),
+        builder: (context, _) => const MaterialApp(home: MyPage()),
+      ),
+    );
 
 void _useDesignViewport(WidgetTester tester) {
   tester.view.physicalSize = const Size(393, 852);
@@ -103,6 +106,70 @@ void main() {
 
       expect(find.text('30.5%'), findsOneWidget);
       expect(find.text('24'), findsOneWidget);
+    });
+
+    testWidgets('분류별 막대는 목록의 수집 개수를 분류마다 따로 센다', (tester) async {
+      _useDesignViewport(tester);
+      const items = [
+        CatalogItemEntity(
+          id: 'a1',
+          category: DogamCategory.animal,
+          collected: true,
+          name: '수달',
+        ),
+        CatalogItemEntity(
+          id: 'a2',
+          category: DogamCategory.animal,
+          collected: false,
+        ),
+        CatalogItemEntity(
+          id: 'a3',
+          category: DogamCategory.animal,
+          collected: false,
+        ),
+        CatalogItemEntity(
+          id: 'p1',
+          category: DogamCategory.plant,
+          collected: true,
+          name: '소나무',
+        ),
+        CatalogItemEntity(
+          id: 'l1',
+          category: DogamCategory.place,
+          collected: false,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        _wrap(
+          catalogSummaryProvider.overrideWith((ref) async => _summary),
+          itemsOverride: catalogItemsProvider.overrideWith(
+            (ref) async => items,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1/3'), findsOneWidget); // 동물
+      expect(find.text('1/1'), findsOneWidget); // 식물
+      expect(find.text('0/1'), findsOneWidget); // 장소
+    });
+
+    testWidgets('목록을 못 받으면 막대만 빠지고 숫자는 그대로 보인다', (tester) async {
+      _useDesignViewport(tester);
+
+      await tester.pumpWidget(
+        _wrap(
+          catalogSummaryProvider.overrideWith((ref) async => _summary),
+          itemsOverride: catalogItemsProvider.overrideWith(
+            (ref) async => throw StateError('list down'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('30.5%'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
     });
   });
 }

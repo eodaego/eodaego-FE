@@ -12,6 +12,7 @@ import '../../../../core/utils/kst_clock.dart';
 import '../../../../core/widgets/weather_icons.dart';
 import '../../domain/entities/weather_entity.dart';
 import '../providers/weather_provider.dart';
+import '../weather_advice.dart';
 
 /// 날씨 상세 — 현재 상태 + 지금 이후 시간대별 예보.
 ///
@@ -54,7 +55,12 @@ class _WeatherBody extends StatelessWidget {
       // 현재 상태 카드 1 + (예보가 없으면 안내 1, 있으면 항목 수)
       itemCount: 1 + (entries.isEmpty ? 1 : entries.length),
       itemBuilder: (context, index) {
-        if (index == 0) return _CurrentCard(weather: weather);
+        if (index == 0) {
+          return _CurrentCard(
+            weather: weather,
+            advice: weatherAdvice(weather, now),
+          );
+        }
         if (entries.isEmpty) return const _EmptyForecast();
 
         final entry = entries[index - 1];
@@ -68,9 +74,12 @@ class _WeatherBody extends StatelessWidget {
 
 /// 현재 상태 카드 — 큰 아이콘, 라벨, 기온(원본), 습도·바람, 관측 시각.
 class _CurrentCard extends StatelessWidget {
-  const _CurrentCard({required this.weather});
+  const _CurrentCard({required this.weather, this.advice});
 
   final WeatherEntity weather;
+
+  /// 카드 맨 아래 한 줄 안내. null이면 그리지 않는다.
+  final String? advice;
 
   @override
   Widget build(BuildContext context) {
@@ -133,6 +142,23 @@ class _CurrentCard extends StatelessWidget {
             Text(
               '${_hourLabel(weather.observedAt!)} 기준',
               style: AppTextStyles.caption14.copyWith(color: AppColors.muted),
+            ),
+          ],
+          if (advice != null) ...[
+            SizedBox(height: AppSpacing.base.h),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(AppSpacing.md.w),
+              decoration: BoxDecoration(
+                color: AppColors.placeTint,
+                borderRadius: BorderRadius.circular(AppRadius.sm.r),
+              ),
+              child: Text(
+                advice!,
+                style: AppTextStyles.label16Semibold.copyWith(
+                  color: AppColors.placeDark,
+                ),
+              ),
             ),
           ],
         ],
