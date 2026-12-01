@@ -9,6 +9,7 @@ import '../../../../core/constants/spacing_and_radius.dart';
 import '../../../../core/constants/text_styles.dart';
 import '../../../../core/constants/dogam_category.dart';
 import '../../../../core/providers/guest_mode_provider.dart';
+import '../../../../core/utils/dogam_goal.dart';
 import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_skeleton.dart';
@@ -85,57 +86,168 @@ class _RewardBody extends ConsumerWidget {
       children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg.w),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '정답이에요!',
-                style: AppTextStyles.display26.copyWith(color: AppColors.ink),
+          // 아래에 줄이 늘어도 작은 화면에서 잘리지 않게 스크롤을 허용한다.
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '정답이에요!',
+                    style: AppTextStyles.display26.copyWith(
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  SizedBox(height: AppSpacing.md.h),
+                  // 마스코트 에셋이 없으면 자리 자체를 차지하지 않는다.
+                  Image.asset(
+                    AppAssets.celebrateMascot,
+                    width: 120.w,
+                    height: 120.w,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                  SizedBox(height: AppSpacing.md.h),
+                  // scale-in 0.8 → 1.0, easeOutBack 400ms — 앱 유일 진입 애니메이션
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.8, end: 1.0),
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeOutBack,
+                    builder: (context, scale, child) =>
+                        Transform.scale(scale: scale, child: child),
+                    child: _RewardCard(category: category, name: name),
+                  ),
+                  SizedBox(height: AppSpacing.base.h),
+                  // 카드가 자리 잡은 뒤 아래 줄들이 차례로 나온다 — 끝 순간을
+                  // 길게 느끼게 하려는 연출이다. 순서: 안내 → 진행 → 한 줄 소개.
+                  _StaggeredReveal(
+                    children: [
+                      Text(
+                        alreadyCollected
+                            ? rewardAgainMessage
+                            : rewardNewMessage,
+                        style: AppTextStyles.body15.copyWith(
+                          color: AppColors.muted,
+                        ),
+                      ),
+                      if (!isGuest) const _CollectionProgress(),
+                      if (!isGuest && collectedId != null)
+                        _DidYouKnow(catalogItemId: collectedId!),
+                    ],
+                  ),
+                  SizedBox(height: AppSpacing.xl.h),
+                  AppButton(
+                    text: '도감 보러 가기',
+                    width: double.infinity,
+                    textStyle: AppTextStyles.display17,
+                    onPressed: () => context.go(
+                      collectedId == null
+                          ? RoutePaths.collection
+                          : RoutePaths.collectionDetail(collectedId!),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => context.canPop()
+                        ? context.pop()
+                        : context.go(RoutePaths.scan),
+                    child: Text(
+                      rewardAnotherButton,
+                      style: AppTextStyles.label16Semibold.copyWith(
+                        color: AppColors.primaryDark,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              SizedBox(height: AppSpacing.md.h),
-              // 마스코트 에셋이 없으면 자리 자체를 차지하지 않는다.
-              Image.asset(
-                AppAssets.celebrateMascot,
-                width: 120.w,
-                height: 120.w,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-              SizedBox(height: AppSpacing.md.h),
-              // scale-in 0.8 → 1.0, easeOutBack 400ms — 앱 유일 진입 애니메이션
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0.8, end: 1.0),
-                duration: const Duration(milliseconds: 400),
-                curve: Curves.easeOutBack,
-                builder: (context, scale, child) =>
-                    Transform.scale(scale: scale, child: child),
-                child: _RewardCard(category: category, name: name),
-              ),
-              SizedBox(height: AppSpacing.base.h),
-              Text(
-                alreadyCollected ? rewardAgainMessage : rewardNewMessage,
-                style: AppTextStyles.body15.copyWith(color: AppColors.muted),
-              ),
-              if (!isGuest) ...[
-                SizedBox(height: AppSpacing.xl.h),
-                const _CollectionProgress(),
-              ],
-              SizedBox(height: AppSpacing.xxl.h),
-              AppButton(
-                text: '도감 보러 가기',
-                width: double.infinity,
-                textStyle: AppTextStyles.display17,
-                onPressed: () => context.go(
-                  collectedId == null
-                      ? RoutePaths.collection
-                      : RoutePaths.collectionDetail(collectedId!),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         // 컨텐츠 위로 떨어지는 전면 오버레이라 Stack의 마지막 자식이어야 한다.
         const Positioned.fill(child: ConfettiLayer()),
       ],
+    );
+  }
+}
+
+/// 자식들을 위에서부터 차례로 떠오르게 한다. 값 하나(0→1)로 모두 이끌어 타이머가 없다.
+class _StaggeredReveal extends StatelessWidget {
+  const _StaggeredReveal({required this.children});
+
+  final List<Widget> children;
+
+  /// 첫 줄이 나오기 전 대기 — 카드 scale-in(400ms)이 끝난 뒤에 시작한다.
+  static const _lead = 0.25;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = children.length;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 1600),
+      curve: Curves.linear,
+      builder: (context, t, _) {
+        return Column(
+          children: [
+            for (var i = 0; i < count; i++) ...[
+              if (i > 0) SizedBox(height: AppSpacing.base.h),
+              Builder(
+                builder: (context) {
+                  final begin = _lead + (1 - _lead - .3) * i / count;
+                  final v = Curves.easeOutCubic.transform(
+                    Interval(begin, begin + .3).transform(t),
+                  );
+                  return Opacity(
+                    opacity: v,
+                    child: Transform.translate(
+                      offset: Offset(0, (1 - v) * 12.h),
+                      child: children[i],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 도감 한 줄 소개 — 어린이 눈높이 설명을 맛보기로 보여준다.
+///
+/// 부가 정보라 불러오지 못하면 아무것도 그리지 않는다.
+class _DidYouKnow extends ConsumerWidget {
+  const _DidYouKnow({required this.catalogItemId});
+
+  final String catalogItemId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detail = ref.watch(catalogItemDetailProvider(catalogItemId));
+    final text = detail.valueOrNull?.childDescription ?? '';
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(AppSpacing.base.w),
+      decoration: BoxDecoration(
+        color: AppColors.primaryTint,
+        borderRadius: BorderRadius.circular(AppRadius.lg.r),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            rewardFactTitle,
+            style: AppTextStyles.tag13Bold.copyWith(
+              color: AppColors.primaryDark,
+            ),
+          ),
+          SizedBox(height: AppSpacing.xs.h),
+          Text(
+            text,
+            style: AppTextStyles.body15.copyWith(color: AppColors.primaryDark),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -204,22 +316,35 @@ class _CollectionProgressGauge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final goal = nextDogamGoal(summary.collectedCount, summary.totalCount);
     return Column(
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.full),
-          child: LinearProgressIndicator(
-            minHeight: 10.h,
-            // 서버가 반올림한 백분율을 그대로 쓴다
-            value: summary.collectionRate / 100,
-            backgroundColor: AppColors.surfaceDim,
-            color: AppColors.reward,
+        // 서버가 반올림한 백분율을 그대로 쓰되 0에서 차오르게 한다.
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: summary.collectionRate / 100),
+          duration: const Duration(milliseconds: 900),
+          curve: Curves.easeOutCubic,
+          builder: (context, value, _) => ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            child: LinearProgressIndicator(
+              minHeight: 10.h,
+              value: value,
+              backgroundColor: AppColors.surfaceDim,
+              color: AppColors.reward,
+            ),
           ),
         ),
         SizedBox(height: AppSpacing.sm.h),
         Text(
           '${summary.collectedCount} / ${summary.totalCount} 모았어요',
           style: AppTextStyles.body15.copyWith(color: AppColors.muted),
+        ),
+        SizedBox(height: AppSpacing.xs.h),
+        Text(
+          goal == null
+              ? rewardAllDoneMessage
+              : '${goal - summary.collectedCount}개만 더 모으면 $goal개예요',
+          style: AppTextStyles.body15.copyWith(color: AppColors.ink),
         ),
       ],
     );
