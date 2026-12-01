@@ -37,6 +37,13 @@ class _CollectionPageState extends ConsumerState<CollectionPage> {
     return items.where((e) => e.category == _filter).toList();
   }
 
+  /// 칩 옆 개수 문구. 목록이 아직 없으면 null이라 칩은 라벨만 그린다.
+  String? _countLabel(List<CatalogItemEntity>? items, DogamCategory c) {
+    if (items == null) return null;
+    final scoped = items.where((e) => e.category == c);
+    return '${scoped.where((e) => e.collected).length}/${scoped.length}';
+  }
+
   List<CatalogItemEntity> _visible(List<CatalogItemEntity> items) {
     if (_query.isEmpty) return items;
     return items.where((e) => (e.name ?? '').contains(_query)).toList();
@@ -113,6 +120,11 @@ class _CollectionPageState extends ConsumerState<CollectionPage> {
                   ),
                 ],
               ),
+              SizedBox(height: AppSpacing.sm.h),
+              _CollectionProgress(
+                items: itemsAsync.valueOrNull,
+                category: _filter,
+              ),
               SizedBox(height: AppSpacing.md.h),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -129,6 +141,7 @@ class _CollectionPageState extends ConsumerState<CollectionPage> {
                         label: c.label,
                         selected: _filter == c,
                         color: c.color,
+                        count: _countLabel(itemsAsync.valueOrNull, c),
                         onTap: () => setState(() => _filter = c),
                       ),
                     ],
@@ -270,7 +283,7 @@ class _CatalogGridCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.sm.r),
         side: collected
-            ? const BorderSide(color: AppColors.line)
+            ? BorderSide(color: item.category.color, width: 2)
             : BorderSide.none,
       ),
       child: InkWell(
@@ -327,6 +340,34 @@ class _CatalogGridCard extends StatelessWidget {
       category: item.category,
       size: 64.w,
       circle: true,
+    );
+  }
+}
+
+/// 제목 아래 진행 막대 한 줄. 고른 분류의 수집 비율이고, 분류색으로 채운다.
+class _CollectionProgress extends StatelessWidget {
+  const _CollectionProgress({required this.items, required this.category});
+
+  final List<CatalogItemEntity>? items;
+  final DogamCategory? category;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = items;
+    if (all == null || all.isEmpty) return const SizedBox.shrink();
+    final scoped = category == null
+        ? all
+        : all.where((e) => e.category == category).toList();
+    if (scoped.isEmpty) return const SizedBox.shrink();
+    final collected = scoped.where((e) => e.collected).length;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.full),
+      child: LinearProgressIndicator(
+        minHeight: 8.h,
+        value: collected / scoped.length,
+        backgroundColor: AppColors.surfaceDim,
+        color: category?.color ?? AppColors.primary,
+      ),
     );
   }
 }

@@ -119,6 +119,26 @@ Finder _chipText(String label) =>
 
 void main() {
   group('CollectionPage', () {
+    testWidgets('칩마다 분류별 수집 개수를 보여주고 선택한 분류와 상관없이 같다', (tester) async {
+      _useDesignViewport(tester);
+      await tester.pumpWidget(_wrap(_FakeCatalogRepository(_fixtureItems())));
+      await tester.pumpAndSettle();
+
+      Finder chipCount(String text) => find.descendant(
+        of: find.byType(CategoryChip),
+        matching: find.text(text),
+      );
+      expect(chipCount('3/4'), findsOneWidget); // 동물
+      expect(chipCount('1/1'), findsOneWidget); // 식물
+      expect(chipCount('0/0'), findsOneWidget); // 장소
+
+      await tester.tap(_chipText('식물'));
+      await tester.pumpAndSettle();
+
+      expect(chipCount('3/4'), findsOneWidget);
+      expect(chipCount('1/1'), findsOneWidget);
+    });
+
     testWidgets('카테고리를 선택하면 그리드가 걸러지고 뱃지 숫자도 함께 바뀐다', (tester) async {
       _useDesignViewport(tester);
       await tester.pumpWidget(_wrap(_FakeCatalogRepository(_fixtureItems())));

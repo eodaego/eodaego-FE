@@ -29,3 +29,6 @@ const quizQuestionPlant = '이 식물 이름이 뭘까요?';
 const quizQuestionPlace = '여기는 어디일까요?';
 const rewardNewMessage = '도감에 새 친구를 등록했어요';
 const rewardAgainMessage = '또 만났네요! 이미 도감에 있는 친구예요';
+const rewardFactTitle = '알고 있었어요?';
+const rewardAnotherButton = '다른 친구 찾으러 가기';
+const rewardAllDoneMessage = '도감을 다 채웠어요!';

@@ -26,6 +26,7 @@ import '../features/user/presentation/pages/my_page.dart';
 import '../features/weather/presentation/pages/weather_detail_page.dart';
 import '../core/constants/dogam_category.dart';
 import '../core/providers/guest_mode_provider.dart';
+import '../core/providers/onboarding_seen_provider.dart';
 import '../core/widgets/main_tab_shell.dart';
 import '../core/widgets/pages/force_update_page.dart';
 import '../core/widgets/pages/maintenance_page.dart';
@@ -86,6 +87,7 @@ GoRouter router(Ref ref) {
         final isAuthenticated = user != null;
 
         final publicPaths = [
+          RoutePaths.onboarding,
           RoutePaths.login,
           RoutePaths.maintenance,
           RoutePaths.forceUpdate,
@@ -94,6 +96,15 @@ GoRouter router(Ref ref) {
         if (!isAuthenticated) {
           // 게스트 둘러보기: 전 화면 통과 (로그인 화면 접근도 허용 — 로그인하러 가기 동선)
           if (ref.read(guestModeProvider)) return null;
+          // 첫 실행이면 로그인 전에 앱 소개를 먼저 보여준다.
+          // 점검·강제 업데이트 안내는 소개보다 먼저다.
+          if (!ref.read(onboardingSeenProvider)) {
+            final keepsPath =
+                path == RoutePaths.onboarding ||
+                path == RoutePaths.maintenance ||
+                path == RoutePaths.forceUpdate;
+            return keepsPath ? null : RoutePaths.onboarding;
+          }
           return publicPaths.contains(path) ? null : RoutePaths.login;
         }
 

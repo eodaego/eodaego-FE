@@ -91,3 +91,43 @@ Future<BitmapDescriptor> createGoogleMapMarkerIcon({
     height: _markerHeight,
   );
 }
+
+const _arrowSize = 22.0;
+
+/// 실제 지도 경로 위에 얹는 방향 화살표 PNG. 위(북쪽)를 가리키고, 마커의
+/// `rotation`으로 가는 방향에 맞춘다.
+Future<BitmapDescriptor> createGoogleMapArrowIcon() async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..scale(_pixelRatio);
+  const c = _arrowSize / 2;
+  final path = Path()
+    ..moveTo(c, 2)
+    ..lineTo(c + 7.5, 18)
+    ..lineTo(c, 13.5)
+    ..lineTo(c - 7.5, 18)
+    ..close();
+  canvas
+    ..drawPath(
+      path,
+      Paint()
+        ..color = AppColors.onPrimary
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2
+        ..strokeJoin = StrokeJoin.round,
+    )
+    ..drawPath(path, Paint()..color = AppColors.primaryDark);
+
+  final image = await recorder.endRecording().toImage(
+    (_arrowSize * _pixelRatio).round(),
+    (_arrowSize * _pixelRatio).round(),
+  );
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  if (bytes == null) return BitmapDescriptor.defaultMarker;
+
+  return BitmapDescriptor.bytes(
+    bytes.buffer.asUint8List(),
+    width: _arrowSize,
+    height: _arrowSize,
+  );
+}

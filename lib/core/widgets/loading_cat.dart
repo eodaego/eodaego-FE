@@ -16,10 +16,17 @@ import '../constants/text_styles.dart';
 /// 풍선처럼 동작한다 — 누르고 있으면 부풀고, 한계에 가까워지면
 /// 떨림이 빨라지며, 놓으면 통통 튀면서 제자리로 돌아온다.
 class LoadingCat extends StatefulWidget {
-  const LoadingCat({super.key, required this.title});
+  const LoadingCat({
+    super.key,
+    required this.title,
+    this.caption = '조금만 기다리면 돼요',
+  });
 
   /// 무엇을 기다리는지 알리는 문구 (예: '코스를 만들고 있어요').
   final String title;
+
+  /// 제목 아래 보조 문구. 기다리는 동안 무엇을 하는지 알릴 때 바꾼다.
+  final String caption;
 
   @override
   State<LoadingCat> createState() => _LoadingCatState();
@@ -183,7 +190,7 @@ class _LoadingCatState extends State<LoadingCat> with TickerProviderStateMixin {
         ),
         SizedBox(height: AppSpacing.xs.h),
         Text(
-          '조금만 기다리면 돼요',
+          widget.caption,
           style: AppTextStyles.caption14.copyWith(color: AppColors.muted),
         ),
       ],

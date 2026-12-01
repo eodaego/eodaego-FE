@@ -12,12 +12,16 @@ class CategoryChip extends StatelessWidget {
     required this.label,
     required this.selected,
     this.color,
+    this.count,
     this.onTap,
   });
 
   final String label;
   final bool selected;
   final Color? color;
+
+  /// 라벨 옆에 작게 붙이는 개수 문구(예: `3/8`). 라벨 글자와는 따로 그려 둔다.
+  final String? count;
   final VoidCallback? onTap;
 
   @override
@@ -39,11 +43,27 @@ class CategoryChip extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
             child: Center(
               widthFactor: 1,
-              child: Text(
-                label,
-                style: AppTextStyles.tag13Bold.copyWith(
-                  color: selected ? AppColors.onPrimary : AppColors.muted,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: AppTextStyles.tag13Bold.copyWith(
+                      color: selected ? AppColors.onPrimary : AppColors.muted,
+                    ),
+                  ),
+                  if (count != null) ...[
+                    SizedBox(width: 6.w),
+                    Text(
+                      count!,
+                      style: AppTextStyles.tag13Bold.copyWith(
+                        color: selected
+                            ? AppColors.onPrimary
+                            : AppColors.disabled,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

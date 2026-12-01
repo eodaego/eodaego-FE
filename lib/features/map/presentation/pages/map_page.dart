@@ -241,7 +241,10 @@ class _MapPageState extends ConsumerState<MapPage> {
                                   left: 14.w,
                                   right: 14.w,
                                   top: 14.h,
-                                  child: PlaceInfoCard(place: tapped),
+                                  child: PlaceInfoCard(
+                                    place: tapped,
+                                    onClose: _closePlace,
+                                  ),
                                 ),
                               if (tappedFacility != null)
                                 Positioned(
@@ -250,6 +253,7 @@ class _MapPageState extends ConsumerState<MapPage> {
                                   top: 14.h,
                                   child: FacilityInfoCard(
                                     facility: tappedFacility,
+                                    onClose: _closePlace,
                                   ),
                                 ),
                             ],

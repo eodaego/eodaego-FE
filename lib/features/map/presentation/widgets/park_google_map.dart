@@ -13,6 +13,7 @@ import '../map_facility_layer.dart';
 import '../park_map_data.dart';
 import 'facility_marker_icon.dart';
 import 'google_map_marker_icon.dart';
+import 'google_map_route.dart';
 
 class ParkGoogleMap extends StatefulWidget {
   const ParkGoogleMap({
@@ -55,6 +56,9 @@ class _ParkGoogleMapState extends State<ParkGoogleMap> {
 
   /// 시설 아이콘. 선택 시설은 이름 라벨이 붙은 아이콘 하나를 따로 굽는다.
   late Future<Map<String, FacilityMarkerIcon>> _facilityIcons;
+
+  /// 경로 방향 화살표 아이콘. 코스와 상관없이 한 번만 굽는다.
+  late final Future<BitmapDescriptor> _arrowIcon = createGoogleMapArrowIcon();
 
   GoogleMapController? _controller;
 
@@ -178,13 +182,18 @@ class _ParkGoogleMapState extends State<ParkGoogleMap> {
     return Stack(
       children: [
         FutureBuilder<List<Object>>(
-          future: Future.wait<Object>([_markerIcons, _facilityIcons]),
+          future: Future.wait<Object>([
+            _markerIcons,
+            _facilityIcons,
+            _arrowIcon,
+          ]),
           builder: (context, snapshot) {
             final data = snapshot.data;
             final icons =
                 (data?[0] as Map<String, BitmapDescriptor>?) ?? const {};
             final facilityIcons =
                 (data?[1] as Map<String, FacilityMarkerIcon>?) ?? const {};
+            final arrowIcon = data?[2] as BitmapDescriptor?;
             return GoogleMap(
               initialCameraPosition: const CameraPosition(
                 target: _parkCenter,
@@ -193,8 +202,10 @@ class _ParkGoogleMapState extends State<ParkGoogleMap> {
               onMapCreated: (controller) => _controller = controller,
               cameraTargetBounds: _parkCameraBounds,
               minMaxZoomPreference: const MinMaxZoomPreference(14, null),
+              polylines: _buildRoute(),
               markers: {
                 ..._buildFacilityMarkers(facilityIcons),
+                ..._buildArrowMarkers(arrowIcon),
                 ..._buildMarkers(icons),
               },
               myLocationEnabled: _myLocationEnabled,
@@ -241,6 +252,46 @@ class _ParkGoogleMapState extends State<ParkGoogleMap> {
       );
     }
     return markers;
+  }
+
+  /// 입구에서 출구까지 방문 순서대로 잇는 선. 마커 아래(zIndex 1)에 깐다.
+  Set<Polyline> _buildRoute() {
+    final course = widget.course;
+    if (course == null) return const {};
+    final points = courseRouteLatLngs(course);
+    if (points.length < 2) return const {};
+    return {
+      Polyline(
+        polylineId: const PolylineId('course_route'),
+        points: points,
+        color: AppColors.primaryDark,
+        width: 4,
+        zIndex: 1,
+        startCap: Cap.roundCap,
+        endCap: Cap.roundCap,
+        jointType: JointType.round,
+      ),
+    };
+  }
+
+  /// 선 위 방향 화살표. 지도와 함께 돌도록 `flat`이고, 눌러도 아무 일 없다.
+  Set<Marker> _buildArrowMarkers(BitmapDescriptor? icon) {
+    final course = widget.course;
+    if (course == null || icon == null) return const {};
+    final arrows = googleRouteArrows(courseRouteLatLngs(course));
+    return {
+      for (var i = 0; i < arrows.length; i++)
+        Marker(
+          markerId: MarkerId('route_arrow_$i'),
+          position: arrows[i].at,
+          icon: icon,
+          rotation: arrows[i].bearing,
+          flat: true,
+          anchor: const Offset(0.5, 0.5),
+          zIndexInt: 1,
+          consumeTapEvents: false,
+        ),
+    };
   }
 
   Set<Marker> _buildMarkers(Map<String, BitmapDescriptor> icons) {

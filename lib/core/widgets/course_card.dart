@@ -7,6 +7,7 @@ import '../constants/text_styles.dart';
 import '../../features/course/domain/entities/course_entity.dart';
 import 'app_badge.dart';
 import 'app_button.dart';
+import 'course_route_preview.dart';
 
 /// 코스 카드 — 태그 뱃지 + 번호 장소 리스트 + 하트 토글 + CTA.
 /// 코스 결과·즐겨찾기에서 공용.
@@ -23,6 +24,41 @@ class CourseCard extends StatelessWidget {
   final bool saved;
   final VoidCallback? onToggleSaved;
   final VoidCallback? onGo;
+
+  /// 도감에 담을 수 있는 장소(`catalogItemId` 있음)가 얼마나 담겼는지 한 줄.
+  ///
+  /// 구경만 하는 장소는 세지 않는다. 담을 곳이 없는 코스는 줄 자체를 그리지 않는다.
+  List<Widget> _summary() {
+    final collectable = course.places.where((p) => p.catalogItemId != null);
+    final total = collectable.length;
+    if (total == 0) return const [];
+    final done = collectable.where((p) => p.collected).length;
+    final text = done == total
+        ? '이 코스의 친구를 다 모았어요'
+        : done == 0
+        ? '새 친구 $total곳이 기다려요'
+        : '$done곳 담았어요 · ${total - done}곳 남았어요';
+    return [
+      SizedBox(height: AppSpacing.md.h),
+      Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(
+          horizontal: AppSpacing.md.w,
+          vertical: 10.h,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.primaryTint,
+          borderRadius: BorderRadius.circular(AppRadius.sm.r),
+        ),
+        child: Text(
+          text,
+          style: AppTextStyles.label16Semibold.copyWith(
+            color: AppColors.primaryDark,
+          ),
+        ),
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,6 +116,9 @@ class CourseCard extends StatelessWidget {
             style: AppTextStyles.display19.copyWith(color: AppColors.ink),
           ),
           SizedBox(height: AppSpacing.md.h),
+          CourseRoutePreview(course: course),
+          ..._summary(),
+          SizedBox(height: AppSpacing.md.h),
           for (var i = 0; i < course.places.length; i++)
             Padding(
               padding: EdgeInsets.only(bottom: AppSpacing.sm.h),
@@ -88,12 +127,24 @@ class CourseCard extends StatelessWidget {
                   _NumberDot(
                     number: i + 1,
                     color: course.places[i].category.color,
+                    done: course.places[i].collected,
                   ),
                   SizedBox(width: 10.w),
-                  Text(
-                    course.places[i].name,
-                    style: AppTextStyles.body15.copyWith(color: AppColors.ink),
+                  Expanded(
+                    child: Text(
+                      course.places[i].name,
+                      style: AppTextStyles.body15.copyWith(
+                        color: AppColors.ink,
+                      ),
+                    ),
                   ),
+                  if (course.places[i].collected)
+                    Text(
+                      '도감에 있어요',
+                      style: AppTextStyles.caption14.copyWith(
+                        color: AppColors.muted,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -115,10 +166,17 @@ class CourseCard extends StatelessWidget {
 
 /// 코스 순서 번호 원 — 카테고리색 solid + 흰 Ssurround 숫자.
 class _NumberDot extends StatelessWidget {
-  const _NumberDot({required this.number, required this.color});
+  const _NumberDot({
+    required this.number,
+    required this.color,
+    required this.done,
+  });
 
   final int number;
   final Color color;
+
+  /// 도감에 담은 장소는 번호 대신 체크를 그린다.
+  final bool done;
 
   @override
   Widget build(BuildContext context) {
@@ -127,11 +185,15 @@ class _NumberDot extends StatelessWidget {
       height: 24.w,
       decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       child: Center(
-        child: Text(
-          '$number',
-          // 코스 스텝 번호 숫자는 Ssurround (디자인 시스템)
-          style: AppTextStyles.display16.copyWith(color: AppColors.onPrimary),
-        ),
+        child: done
+            ? Icon(Icons.check_rounded, size: 16.w, color: AppColors.onPrimary)
+            : Text(
+                '$number',
+                // 코스 스텝 번호 숫자는 Ssurround (디자인 시스템)
+                style: AppTextStyles.display16.copyWith(
+                  color: AppColors.onPrimary,
+                ),
+              ),
       ),
     );
   }

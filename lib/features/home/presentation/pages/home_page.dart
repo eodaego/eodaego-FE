@@ -18,7 +18,9 @@ import '../../../../router/route_paths.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../collection/domain/entities/catalog_summary_entity.dart';
 import '../../../collection/presentation/providers/catalog_provider.dart';
+import '../../../course/domain/entities/course_entity.dart';
 import '../../../weather/presentation/providers/weather_provider.dart';
+import '../../../../core/utils/dogam_goal.dart';
 
 /// 홈 (A안) — 날씨·혼잡도 바 + 오늘의 추천 코스 프리뷰 + 도감 요약 + 공식 사이트.
 class HomePage extends StatelessWidget {
@@ -213,6 +215,7 @@ class _CourseHeroCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // 지도·추천과 공유하는 선택 코스 (진입 일관성 — 스펙 §6)
     final course = ref.watch(selectedCourseProvider);
+    final progress = _CourseProgress.of(course);
     void open() => course == null
         ? context.push(RoutePaths.courseRecommend)
         : context.go(RoutePaths.map);
@@ -235,7 +238,8 @@ class _CourseHeroCard extends ConsumerWidget {
               // 같은 말을 두 번 하는 꼴이라 코스가 있을 때만 그린다.
               if (course != null) ...[
                 Text(
-                  '오늘은 이 코스 어때요?',
+                  // 하나라도 담았으면 처음 보는 코스가 아니라 하던 코스다.
+                  progress.done > 0 ? '하던 코스가 있어요' : '오늘은 이 코스 어때요?',
                   style: AppTextStyles.display19.copyWith(
                     color: AppColors.onPrimary,
                   ),
@@ -263,9 +267,24 @@ class _CourseHeroCard extends ConsumerWidget {
                   color: AppColors.onPrimary,
                 ),
               ),
+              if (course != null && progress.total > 0) ...[
+                SizedBox(height: AppSpacing.md.h),
+                _CourseSteps(places: course.places),
+                SizedBox(height: AppSpacing.sm.h),
+                Text(
+                  progress.next == null
+                      ? '이 코스의 친구를 다 모았어요'
+                      : '${progress.done}곳 담았어요 · 다음은 ${progress.next!.name}',
+                  style: AppTextStyles.label16Semibold.copyWith(
+                    color: AppColors.onPrimary,
+                  ),
+                ),
+              ],
               SizedBox(height: AppSpacing.base.h),
               AppButton.reward(
-                text: course == null ? '코스 추천받기' : '코스 보기',
+                text: course == null
+                    ? '코스 추천받기'
+                    : (progress.done > 0 ? '이어서 탐험하기' : '코스 보기'),
                 width: double.infinity,
                 height: 52.h,
                 // 카드(radius 24) 내부 버튼은 radius 12 (동심원 규칙)
@@ -276,6 +295,91 @@ class _CourseHeroCard extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 고른 코스에서 도감에 담을 수 있는 장소(`catalogItemId`가 있는 곳)의 진행.
+///
+/// 구경만 하는 장소는 담을 수 없으니 세지 않는다. 실제 방문 여부는 앱이 모르므로
+/// '담았다'는 도감 수집 기준이다.
+class _CourseProgress {
+  const _CourseProgress({
+    required this.total,
+    required this.done,
+    required this.next,
+  });
+
+  final int total;
+  final int done;
+
+  /// 아직 못 담은 첫 장소. 다 담았거나 담을 곳이 없으면 null.
+  final CoursePlaceEntity? next;
+
+  factory _CourseProgress.of(CourseEntity? course) {
+    final collectable = (course?.places ?? const <CoursePlaceEntity>[])
+        .where((p) => p.catalogItemId != null)
+        .toList();
+    return _CourseProgress(
+      total: collectable.length,
+      done: collectable.where((p) => p.collected).length,
+      next: collectable.where((p) => !p.collected).firstOrNull,
+    );
+  }
+}
+
+/// 히어로 카드 안의 코스 단계 줄 — 담은 곳은 체크, 나머지는 방문 순서 번호.
+class _CourseSteps extends StatelessWidget {
+  const _CourseSteps({required this.places});
+
+  final List<CoursePlaceEntity> places;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (var i = 0; i < places.length; i++) ...[
+          if (i > 0)
+            Expanded(
+              child: Container(
+                height: 3.h,
+                color: AppColors.onPrimary.withValues(alpha: .45),
+              ),
+            ),
+          _StepDot(place: places[i]),
+        ],
+      ],
+    );
+  }
+}
+
+class _StepDot extends StatelessWidget {
+  const _StepDot({required this.place});
+
+  final CoursePlaceEntity place;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = place.collected;
+    return Container(
+      width: 30.w,
+      height: 30.w,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: done
+            ? AppColors.onPrimary
+            : AppColors.onPrimary.withValues(alpha: .2),
+        border: Border.all(color: AppColors.onPrimary, width: 2),
+      ),
+      child: done
+          ? Icon(Icons.check_rounded, size: 18.w, color: AppColors.primaryDark)
+          : Text(
+              '${place.visitOrder}',
+              style: AppTextStyles.display16.copyWith(
+                color: AppColors.onPrimary,
+              ),
+            ),
     );
   }
 }
@@ -347,7 +451,7 @@ class _DogamProgressCard extends ConsumerWidget {
   }
 }
 
-/// 도감 진행률 카드 본문 — 2단. 좌측에 제목·백분율·`수집/전체`·게이지(노랑 채움),
+/// 도감 진행률 카드 본문 — 2단. 좌측에 제목·모은 개수·`수집/전체`·다음 목표·게이지(노랑 채움),
 /// 우측 한 단은 마스코트 전용.
 class _DogamProgressData extends StatelessWidget {
   const _DogamProgressData({required this.summary});
@@ -356,6 +460,7 @@ class _DogamProgressData extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final goal = nextDogamGoal(summary.collectedCount, summary.totalCount);
     // 좌측 단이 제목·숫자·게이지를 전부 갖고, 우측 단은 마스코트 전용이다.
     return Row(
       children: [
@@ -371,9 +476,9 @@ class _DogamProgressData extends StatelessWidget {
               // 한 덩어리로 읽혀야 한다.
               SizedBox(height: 14.h),
               Text(
-                // 서버가 소수점 첫째 자리까지 반올림해 내려준 값을 그대로 쓴다
-                '${summary.collectionRate.toStringAsFixed(1)}%',
-                style: AppTextStyles.display34.copyWith(
+                // %보다 개수가 아이에게 쉽다. 비율은 아래 게이지가 보여준다.
+                '${summary.collectedCount}개 모았어요',
+                style: AppTextStyles.display26.copyWith(
                   color: AppColors.primaryDark,
                 ),
               ),
@@ -382,6 +487,13 @@ class _DogamProgressData extends StatelessWidget {
                 '${summary.collectedCount} / ${summary.totalCount}',
                 style: AppTextStyles.body15.copyWith(color: AppColors.muted),
               ),
+              if (goal != null) ...[
+                SizedBox(height: AppSpacing.xs.h),
+                Text(
+                  '${goal - summary.collectedCount}개만 더 모으면 $goal개예요',
+                  style: AppTextStyles.body15.copyWith(color: AppColors.ink),
+                ),
+              ],
               SizedBox(height: AppSpacing.base.h),
               ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadius.full),

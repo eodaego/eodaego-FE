@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/dogam_category.dart';
 import '../../../../core/constants/spacing_and_radius.dart';
 import '../../../../core/constants/text_styles.dart';
 import '../../../../core/errors/app_exception.dart';
@@ -16,6 +17,7 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/dialogs/app_dialog.dart';
 import '../../../../router/route_paths.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../collection/domain/entities/catalog_item_entity.dart';
 import '../../../collection/domain/entities/catalog_summary_entity.dart';
 import '../../../collection/presentation/providers/catalog_provider.dart';
 import '../providers/user_provider.dart';
@@ -154,6 +156,8 @@ class _MyPageState extends ConsumerState<MyPage> {
     // 이를 세션 만료로 오인해 로그인한 적 없는 게스트를 강제 로그아웃시킨다.
     // 그래서 게스트는 조회 자체를 하지 않는다 — null은 "0으로 보여준다"는 신호다.
     final summaryAsync = isGuest ? null : ref.watch(catalogSummaryProvider);
+    // 분류별 막대용 목록. 못 받으면 막대만 빠지고 위 숫자는 그대로 나온다.
+    final items = isGuest ? null : ref.watch(catalogItemsProvider).valueOrNull;
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: const AppBackAppBar(title: '내 정보'),
@@ -181,6 +185,7 @@ class _MyPageState extends ConsumerState<MyPage> {
             SizedBox(height: AppSpacing.md.h),
             _StatsCard(
               summaryAsync: summaryAsync,
+              items: items,
               onTap: () => context.go(RoutePaths.collection),
             ),
             SizedBox(height: AppSpacing.xxl.h),
@@ -289,9 +294,16 @@ class _ProfileHeader extends StatelessWidget {
 /// 로딩은 숫자 자리만 스켈레톤으로, 에러는 카드 틀은 유지한 채 숫자 대신
 /// 짧은 안내로 바꾼다. 0으로 단언하지 않는다.
 class _StatsCard extends StatelessWidget {
-  const _StatsCard({required this.summaryAsync, required this.onTap});
+  const _StatsCard({
+    required this.summaryAsync,
+    required this.items,
+    required this.onTap,
+  });
 
   final AsyncValue<CatalogSummaryEntity>? summaryAsync;
+
+  /// 분류별 막대를 그릴 도감 목록. null이거나 비면 막대를 그리지 않는다.
+  final List<CatalogItemEntity>? items;
   final VoidCallback onTap;
 
   @override
@@ -308,27 +320,112 @@ class _StatsCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.lg.r),
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: 18.h),
-          child: async == null
-              ? const _StatsRow(percentText: '0.0%', countText: '0')
-              : async.when(
-                  loading: () => const _StatsRow(loading: true),
-                  // 카드 틀은 유지하고, 0을 사실처럼 보여주는 대신 짧게 알린다.
-                  error: (_, _) => Center(
-                    child: Text(
-                      '수집 현황을 불러오지 못했어요',
-                      style: AppTextStyles.body15.copyWith(
-                        color: AppColors.muted,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              async == null
+                  ? const _StatsRow(percentText: '0.0%', countText: '0')
+                  : async.when(
+                      loading: () => const _StatsRow(loading: true),
+                      // 카드 틀은 유지하고, 0을 사실처럼 보여주는 대신 짧게 알린다.
+                      error: (_, _) => Center(
+                        child: Text(
+                          '수집 현황을 불러오지 못했어요',
+                          style: AppTextStyles.body15.copyWith(
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ),
+                      data: (summary) => _StatsRow(
+                        percentText:
+                            '${summary.collectionRate.toStringAsFixed(1)}%',
+                        countText: '${summary.collectedCount}',
                       ),
                     ),
-                  ),
-                  data: (summary) => _StatsRow(
-                    percentText:
-                        '${summary.collectionRate.toStringAsFixed(1)}%',
-                    countText: '${summary.collectedCount}',
-                  ),
-                ),
+              if (items != null && items!.isNotEmpty && async?.hasError != true)
+                _CategoryBars(items: items!),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// 분류별(동물·식물·장소) 모은 개수 막대 — 위 숫자 아래에 한 줄씩.
+class _CategoryBars extends StatelessWidget {
+  const _CategoryBars({required this.items});
+
+  final List<CatalogItemEntity> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.base.w,
+        AppSpacing.base.h,
+        AppSpacing.base.w,
+        0,
+      ),
+      child: Column(
+        children: [
+          const Divider(color: AppColors.line, height: 1),
+          SizedBox(height: AppSpacing.md.h),
+          for (final c in DogamCategory.values) ...[
+            _CategoryBar(
+              category: c,
+              collected: items
+                  .where((e) => e.category == c && e.collected)
+                  .length,
+              total: items.where((e) => e.category == c).length,
+            ),
+            if (c != DogamCategory.values.last) SizedBox(height: 10.h),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryBar extends StatelessWidget {
+  const _CategoryBar({
+    required this.category,
+    required this.collected,
+    required this.total,
+  });
+
+  final DogamCategory category;
+  final int collected;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 40.w,
+          child: Text(
+            category.label,
+            style: AppTextStyles.tag13Bold.copyWith(color: category.dark),
+          ),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            child: LinearProgressIndicator(
+              minHeight: 8.h,
+              value: total == 0 ? 0 : collected / total,
+              backgroundColor: AppColors.surfaceDim,
+              color: category.color,
+            ),
+          ),
+        ),
+        SizedBox(width: 10.w),
+        Text(
+          '$collected/$total',
+          style: AppTextStyles.tag13Bold.copyWith(color: AppColors.ink),
+        ),
+      ],
     );
   }
 }
