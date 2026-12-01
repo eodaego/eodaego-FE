@@ -1,14 +1,41 @@
 {
   "metadata": {
-    "lastUpdated": "2026-11-10T17:12:25Z",
-    "currentVersion": "1.0.47",
+    "lastUpdated": "2026-12-01T08:56:22Z",
+    "currentVersion": "1.0.48",
     "projectType": "flutter",
     "projectTypes": [
       "flutter"
     ],
-    "totalReleases": 17
+    "totalReleases": 18
   },
   "releases": [
+    {
+      "version": "1.0.48",
+      "project_type": "flutter",
+      "project_types": [
+        "flutter"
+      ],
+      "date": "2026-12-01",
+      "pr_number": 55,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **기타**\n\n  * Merge pull request #54 from eodaego/20261201_#53_UI_개편_지도_카드_도감_홈_촬영_퀴즈_보상_온보딩\n  * feat : 내 정보 분류별 막대와 날씨 한 줄 안내 추가 #53\n  * feat : 3D 지도 온보딩과 첫 실행 진입, 카메라 권한 안내 추가 #53\n  * feat : 정답 보상 화면 연출과 다음 목표 안내 추가 #53\n  * feat : 홈 코스 이어 하기와 도감 다음 목표 표시 #53\n  * feat : 도감 칩 개수와 진행 막대, 분류색 테두리 추가 #53\n  * feat : 코스 경로 방향 화살표와 입출구 표시 추가 #53\n  * feat : 지도 정보 카드에 닫기 버튼 추가 #53\n  * docs : UI 개편 이슈 문서 추가 #53\n\n> 💡 더 정확한 릴리스 노트를 원한다면 Claude Code에서 `/github` 스킬로 PR 릴리스 노트를 업데이트할 수 있습니다.",
+      "parsed_changes": {
+        "기타": {
+          "title": "기타",
+          "items": [
+            "Merge pull request #54 from eodaego/20261201_#53_UI_개편_지도_카드_도감_홈_촬영_퀴즈_보상_온보딩",
+            "feat : 내 정보 분류별 막대와 날씨 한 줄 안내 추가 #53",
+            "feat : 3D 지도 온보딩과 첫 실행 진입, 카메라 권한 안내 추가 #53",
+            "feat : 정답 보상 화면 연출과 다음 목표 안내 추가 #53",
+            "feat : 홈 코스 이어 하기와 도감 다음 목표 표시 #53",
+            "feat : 도감 칩 개수와 진행 막대, 분류색 테두리 추가 #53",
+            "feat : 코스 경로 방향 화살표와 입출구 표시 추가 #53",
+            "feat : 지도 정보 카드에 닫기 버튼 추가 #53",
+            "docs : UI 개편 이슈 문서 추가 #53"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "1.0.47",
       "project_type": "flutter",
