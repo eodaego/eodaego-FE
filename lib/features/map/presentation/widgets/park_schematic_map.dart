@@ -3,6 +3,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/text_styles.dart';
+import '../../../../core/utils/course_route_stops.dart';
+import '../../../../core/widgets/course_route_preview.dart';
 import '../../../course/domain/entities/course_entity.dart';
 import '../../../course/domain/entities/course_options.dart';
 import '../../domain/entities/facility_entity.dart';
@@ -51,6 +53,20 @@ class ParkSchematicMap extends StatelessWidget {
                   'assets/images/course/map_v6.jpg',
                   fit: BoxFit.fill,
                 ),
+                // 경로 선과 방향 화살표는 마커 아래에 깐다 — 마커가 번호와 체크를 덮지 않게.
+                if (course != null)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: CourseRoutePainter(
+                          points: [
+                            for (final s in courseRouteStops(course!))
+                              s.position,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 // 시설은 코스 마커 아래에 깐다.
                 ..._facilityMarkers(constraints),
                 if (course != null) ..._placeMarkers(constraints),
@@ -83,7 +99,11 @@ class ParkSchematicMap extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => onFacilityTap?.call(facility),
-          child: SizedBox(width: 48.w, height: 48.w, child: Center(child: dot)),
+          child: SizedBox(
+            width: 48.w,
+            height: 48.w,
+            child: Center(child: dot),
+          ),
         ),
       );
 

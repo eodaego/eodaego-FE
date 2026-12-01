@@ -75,4 +75,72 @@ void main() {
       },
     );
   });
+
+  group('CourseCard 담은 정도', () {
+    CourseEntity withPlaces(List<CoursePlaceEntity> places) => CourseEntity(
+      id: 'c2',
+      title: '동물 만나러 가는 길',
+      tagLabels: const [],
+      estimatedDurationMinutes: 120,
+      entrance: ParkGate.mainGate,
+      exit: ParkGate.southGate,
+      favorite: false,
+      places: places,
+    );
+    CoursePlaceEntity place(
+      int n,
+      String name, {
+      String? id,
+      bool done = false,
+    }) => CoursePlaceEntity(
+      visitOrder: n,
+      name: name,
+      category: DogamCategory.animal,
+      catalogItemId: id,
+      collected: done,
+    );
+
+    Future<void> pump(WidgetTester tester, CourseEntity course) async {
+      tester.view.physicalSize = const Size(393, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _wrap(CourseCard(course: course, saved: false, onGo: () {})),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows_done_and_left_counts_ignoring_places_without_catalog', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        withPlaces([
+          place(1, '맹수마을', id: 'a'),
+          place(2, '바다동물관'), // 구경만 하는 곳은 세지 않는다
+          place(3, '음악분수', id: 'b', done: true),
+          place(4, '꼬마동물마을', id: 'c'),
+        ]),
+      );
+
+      expect(find.text('1곳 담았어요 · 2곳 남았어요'), findsOneWidget);
+      expect(find.text('도감에 있어요'), findsOneWidget);
+    });
+
+    testWidgets('invites_when_nothing_collected_and_celebrates_when_all_done', (
+      tester,
+    ) async {
+      await pump(tester, withPlaces([place(1, '맹수마을', id: 'a')]));
+      expect(find.text('새 친구 1곳이 기다려요'), findsOneWidget);
+
+      await pump(tester, withPlaces([place(1, '맹수마을', id: 'a', done: true)]));
+      expect(find.text('이 코스의 친구를 다 모았어요'), findsOneWidget);
+    });
+
+    testWidgets('omits_summary_when_no_place_can_be_collected', (tester) async {
+      await pump(tester, withPlaces([place(1, '바다동물관')]));
+
+      expect(find.textContaining('곳'), findsNothing);
+    });
+  });
 }
