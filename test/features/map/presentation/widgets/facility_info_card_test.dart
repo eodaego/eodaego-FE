@@ -47,6 +47,32 @@ void main() {
     expect(find.text('운영 10:00 ~ 18:00'), findsOneWidget);
   });
 
+  testWidgets('facility_card_closes_when_close_button_is_pressed', (
+    tester,
+  ) async {
+    var closed = 0;
+    await tester.pumpWidget(
+      _app(FacilityInfoCard(facility: _a, onClose: () => closed++), {
+        1: Future.value(null),
+      }),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('닫기'));
+    expect(closed, 1);
+  });
+
+  testWidgets('facility_card_has_no_close_button_without_callback', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const FacilityInfoCard(facility: _a), {1: Future.value(null)}),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('닫기'), findsNothing);
+  });
+
   testWidgets('facility_card_omits_hours_line_when_unknown', (tester) async {
     await tester.pumpWidget(
       _app(const FacilityInfoCard(facility: _a), {

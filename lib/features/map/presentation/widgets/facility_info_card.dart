@@ -6,16 +6,20 @@ import '../../../../core/constants/spacing_and_radius.dart';
 import '../../../../core/constants/text_styles.dart';
 import '../../../../core/widgets/app_badge.dart';
 import '../../domain/entities/facility_entity.dart';
+import 'card_close_button.dart';
 import 'facility_intro_section.dart';
 import 'facility_marker.dart';
 
 /// 코스 밖 시설을 눌렀을 때 뜨는 카드. 이름·분류와 소개·운영시간만 보여준다.
 ///
-/// 닫기는 [PlaceInfoCard]와 같다 — 바깥(지도)을 누르면 `MapPage`가 닫는다.
+/// 닫기는 [PlaceInfoCard]와 같다 — 바깥(지도)을 누르거나 닫기 버튼([onClose])을 누른다.
 class FacilityInfoCard extends StatelessWidget {
-  const FacilityInfoCard({super.key, required this.facility});
+  const FacilityInfoCard({super.key, required this.facility, this.onClose});
 
   final FacilityEntity facility;
+
+  /// 닫기 버튼을 누르면 부른다. null이면 버튼을 그리지 않는다.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +61,10 @@ class FacilityInfoCard extends StatelessWidget {
                     background: AppColors.surfaceDim,
                     foreground: AppColors.muted,
                   ),
+                  if (onClose != null) ...[
+                    const Spacer(),
+                    CardCloseButton(onPressed: onClose!),
+                  ],
                 ],
               ),
               FacilityIntroSection(facilityId: facility.id),

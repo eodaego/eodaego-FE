@@ -13,6 +13,7 @@ import '../../../../core/widgets/catalog_image.dart';
 import '../../../../router/route_paths.dart';
 import '../../../collection/presentation/providers/catalog_provider.dart';
 import '../../../course/domain/entities/course_entity.dart';
+import 'card_close_button.dart';
 import 'facility_intro_section.dart';
 import 'map_marker.dart';
 
@@ -24,13 +25,16 @@ import 'map_marker.dart';
 /// 도감 상태는 코스 응답이 함께 준다(`collected`·`catalogItemId`). 그에 따라
 /// 카드가 세 얼굴을 갖는다. 사진과 도감 코드가 필요한 ①만 도감 상세를 부른다.
 ///
-/// 닫기 버튼은 없다 — 카드 바깥(지도)을 누르면 닫힌다. 그 판정은 카드를 띄우는
-/// `MapPage`가 한다.
+/// 카드 바깥(지도)을 누르면 닫힌다. 그 판정은 카드를 띄우는 `MapPage`가 한다.
+/// 닫기 버튼([onClose])은 같은 닫기를 눈에 보이는 길로 하나 더 둔 것이다.
 /// 도감 조회는 [_CatalogBody]가 한다 — 카드 자체는 코스가 준 두 필드만 읽는다.
 class PlaceInfoCard extends StatelessWidget {
-  const PlaceInfoCard({super.key, required this.place});
+  const PlaceInfoCard({super.key, required this.place, this.onClose});
 
   final CoursePlaceEntity place;
+
+  /// 닫기 버튼을 누르면 부른다. null이면 버튼을 그리지 않는다.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +111,7 @@ class PlaceInfoCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (onClose != null) CardCloseButton(onPressed: onClose!),
                 ],
               ),
               if (catalogItemId != null) ...[
