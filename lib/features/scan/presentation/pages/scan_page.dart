@@ -1,3 +1,4 @@
+import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -9,10 +10,9 @@ import '../../../../core/constants/spacing_and_radius.dart';
 import '../../../../core/constants/text_styles.dart';
 import '../../../../core/providers/guest_mode_provider.dart';
 import '../../../../core/providers/onboarding_seen_provider.dart';
-import '../../../../core/services/permission/location_permission_service.dart';
 import '../../../../core/storage/onboarding_prefs.dart';
-import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/category_chip.dart';
+import '../../../../core/widgets/dialogs/app_dialog.dart';
 import '../../../../core/widgets/dialogs/login_gate_dialog.dart';
 import '../../../../core/widgets/loading_cat.dart';
 import '../../../../router/route_paths.dart';
@@ -30,6 +30,12 @@ const scanShutterLabel = '사진 찍기';
 const scanPrimerTitle = '친구를 찍으려면\n카메라가 필요해요';
 const scanPrimerBody = '찍은 사진은 누군지 알아보는 데만 써요. 곧 나오는 창에서 \'허용\'을 눌러 주세요.';
 const scanPrimerButton = '계속하기';
+const scanPrimerCancel = '닫기';
+const scanDeniedTitle = '카메라가 꺼져 있어요';
+const scanDeniedBody = '설정에서 카메라를 허용하면 친구를 찍을 수 있어요.';
+
+/// 운영체제의 이 앱 설정 화면을 연다 (app_settings 네이티브 호출).
+void _openAppSettings() => AppSettings.openAppSettings();
 
 /// 인식을 기다리는 동안 무엇을 살펴보는지 알리는 한 줄 — 종류마다 다르다.
 String scanWaitingCaption(DogamCategory c) => switch (c) {
@@ -67,10 +73,64 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   bool _busy = false;
   String? _error;
 
+  /// 권한 거부 안내는 화면에 들어올 때마다 한 번만 띄운다.
+  bool _deniedDialogShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cameraStatus.addListener(_onCameraStatus);
+    if (_primerPending) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showPrimer());
+    }
+  }
+
   @override
   void dispose() {
-    _cameraStatus.dispose();
+    _cameraStatus
+      ..removeListener(_onCameraStatus)
+      ..dispose();
     super.dispose();
+  }
+
+  /// 카메라를 열기 전 모달 — 왜 카메라가 필요한지 먼저 말한다.
+  /// 계속하면 카메라를 열고(이때 시스템 권한 창), 닫으면 촬영 화면을 나간다.
+  Future<void> _showPrimer() async {
+    if (!mounted) return;
+    final ok = await AppDialog.confirm(
+      context: context,
+      title: scanPrimerTitle,
+      message: scanPrimerBody,
+      confirmText: scanPrimerButton,
+      cancelText: scanPrimerCancel,
+      barrierDismissible: false,
+      showAvatar: true,
+      avatarWidget: const _PrimerIcon(),
+    );
+    if (!mounted) return;
+    if (ok != true) return _close();
+    OnboardingPrefs.markCameraPrimerSeen();
+    ref.read(cameraPrimerSeenProvider.notifier).state = true;
+    setState(() => _primerPending = false);
+  }
+
+  /// 권한이 거부되면 설정으로 보내는 모달을 한 번 띄운다.
+  void _onCameraStatus() {
+    if (_cameraStatus.value != ScanCameraStatus.denied || _deniedDialogShown) {
+      return;
+    }
+    _deniedDialogShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final ok = await AppDialog.confirm(
+        context: context,
+        title: scanDeniedTitle,
+        message: scanDeniedBody,
+        confirmText: scanOpenSettingsLabel,
+        cancelText: scanPrimerCancel,
+      );
+      if (ok == true) _openAppSettings();
+    });
   }
 
   Future<void> _onShutter() async {
@@ -129,18 +189,9 @@ class _ScanPageState extends ConsumerState<ScanPage> {
             Positioned.fill(
               child: ScanCameraView(key: _cameraKey, status: _cameraStatus),
             ),
-          // 안내를 보는 동안에는 촬영 화면 요소를 그리지 않는다.
+          // 안내 모달을 보는 동안에는 촬영 화면 요소를 그리지 않는다.
           if (_primerPending)
-            Positioned.fill(
-              child: _CameraPrimer(
-                onClose: _close,
-                onContinue: () {
-                  OnboardingPrefs.markCameraPrimerSeen();
-                  ref.read(cameraPrimerSeenProvider.notifier).state = true;
-                  setState(() => _primerPending = false);
-                },
-              ),
-            )
+            const SizedBox.shrink()
           else if (_busy)
             Positioned.fill(
               child: _WaitingOverlay(category: _category, onClose: _close),
@@ -246,84 +297,24 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   }
 }
 
-/// 카메라를 열기 전 한 번 보여주는 안내 — 왜 카메라가 필요한지 먼저 말한다.
-class _CameraPrimer extends StatelessWidget {
-  const _CameraPrimer({required this.onClose, required this.onContinue});
-
-  final VoidCallback onClose;
-  final VoidCallback onContinue;
+/// 안내 모달 위쪽의 카메라 아이콘.
+class _PrimerIcon extends StatelessWidget {
+  const _PrimerIcon();
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.cameraBg,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.topLeft,
-              child: IconButton(
-                onPressed: onClose,
-                tooltip: '닫기',
-                icon: Icon(Icons.close, size: 28.w, color: AppColors.onPrimary),
-              ),
-            ),
-            const Spacer(),
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.lg.w,
-                AppSpacing.xl.h,
-                AppSpacing.lg.w,
-                AppSpacing.lg.h,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(AppRadius.xl.r),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 72.w,
-                    height: 72.w,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.primaryTint,
-                    ),
-                    child: Icon(
-                      Icons.photo_camera_rounded,
-                      size: 38.w,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  SizedBox(height: AppSpacing.base.h),
-                  Text(
-                    scanPrimerTitle,
-                    style: AppTextStyles.display22.copyWith(
-                      color: AppColors.ink,
-                    ),
-                  ),
-                  SizedBox(height: AppSpacing.sm.h),
-                  Text(
-                    scanPrimerBody,
-                    style: AppTextStyles.body15.copyWith(
-                      color: AppColors.muted,
-                    ),
-                  ),
-                  SizedBox(height: AppSpacing.xl.h),
-                  AppButton(
-                    text: scanPrimerButton,
-                    width: double.infinity,
-                    textStyle: AppTextStyles.display17,
-                    onPressed: onContinue,
-                  ),
-                ],
-              ),
-            ),
-          ],
+    return Center(
+      child: Container(
+        width: 72.w,
+        height: 72.w,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          color: AppColors.primaryTint,
+        ),
+        child: Icon(
+          Icons.photo_camera_rounded,
+          size: 38.w,
+          color: AppColors.primary,
         ),
       ),
     );
@@ -387,7 +378,7 @@ class _FrameCenter extends StatelessWidget {
           ),
           SizedBox(height: AppSpacing.md.h),
           OutlinedButton(
-            onPressed: LocationPermissionService.openAppSettings,
+            onPressed: _openAppSettings,
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.onPrimary,
               side: const BorderSide(color: AppColors.onPrimary),
