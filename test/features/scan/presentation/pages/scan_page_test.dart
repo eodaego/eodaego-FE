@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:eodaego/core/widgets/dialogs/app_dialog.dart';
 import 'package:eodaego/core/constants/dogam_category.dart';
 import 'package:eodaego/core/errors/app_exception.dart';
 import 'package:eodaego/core/providers/guest_mode_provider.dart';
@@ -267,7 +268,14 @@ void main() {
     ) async {
       await _pumpScan(tester, repo: _FakeQuizRepository(), primer: true);
 
-      expect(find.text(scanPrimerTitle), findsOneWidget);
+      // 바텀시트가 아니라 가운데 모달로 뜬다.
+      expect(
+        find.descendant(
+          of: find.byType(AppDialog),
+          matching: find.text(scanPrimerTitle),
+        ),
+        findsOneWidget,
+      );
       expect(find.text(scanPrimerButton), findsOneWidget);
       // 카메라를 여는 순간 권한 창이 뜨므로 안내를 보기 전에는 열지 않는다.
       expect(find.byType(ScanCameraView), findsNothing);
@@ -290,7 +298,7 @@ void main() {
       expect(container.read(cameraPrimerSeenProvider), isTrue);
     });
 
-    testWidgets('primer_close_button_leaves_the_scan_page', (tester) async {
+    testWidgets('primer_close_leaves_the_scan_page', (tester) async {
       await _pumpScan(
         tester,
         repo: _FakeQuizRepository(),
@@ -298,7 +306,7 @@ void main() {
         primer: true,
       );
 
-      await tester.tap(find.byTooltip('닫기'));
+      await tester.tap(find.text(scanPrimerCancel));
       await tester.pumpAndSettle();
 
       expect(find.text('home-page'), findsOneWidget);
@@ -308,6 +316,7 @@ void main() {
       await _pumpScan(tester, repo: _FakeQuizRepository());
 
       expect(find.text(scanPrimerTitle), findsNothing);
+      expect(find.byType(AppDialog), findsNothing);
       expect(find.byType(ScanCameraView), findsOneWidget);
     });
   });
