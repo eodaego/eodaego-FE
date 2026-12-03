@@ -164,6 +164,14 @@ void _useDesignViewport(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('회원 메뉴에 앱 소개 다시 보기가 보인다', (tester) async {
+    _useDesignViewport(tester);
+    await tester.pumpWidget(_wrap(_FakeUserRepository()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('앱 소개 다시 보기'), findsOneWidget);
+  });
+
   group('MyPage 회원탈퇴', () {
     testWidgets('탈퇴를 확인하면 삭제를 한 번 호출한다', (tester) async {
       _useDesignViewport(tester);
