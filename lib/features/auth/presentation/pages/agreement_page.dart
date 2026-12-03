@@ -9,6 +9,7 @@ import '../../../../core/constants/spacing_and_radius.dart';
 import '../../../../core/constants/text_styles.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/widgets/dialogs/app_dialog.dart';
 import '../../../../core/widgets/pages/legal_document_page.dart';
 import '../providers/agreement_provider.dart';
 import '../providers/auth_provider.dart';
@@ -38,6 +39,20 @@ class AgreementPage extends ConsumerWidget {
   }
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
+    // Only users aged 14+ can sign up; under-14 goes back to login for a guardian account
+    // 만 14세 이상만 가입 가능 — 14세 미만이면 보호자 계정으로 다시 로그인하도록 로그아웃
+    final isOver14 = await AppDialog.confirm(
+      context: context,
+      title: '만 14세 이상인가요?',
+      message: '어대GO는 만 14세 이상만 가입할 수 있어요.\n어린이는 보호자 계정으로 함께 써요.',
+      confirmText: '네, 14세 이상이에요',
+      cancelText: '보호자와 로그인',
+    );
+    if (isOver14 == false) {
+      await ref.read(authNotifierProvider.notifier).signOut();
+      return;
+    }
+    if (isOver14 != true) return;
     final result = await ref.read(agreementNotifierProvider.notifier).submit();
     if (result == AgreementSubmitResult.success) {
       await ref.read(authNotifierProvider.notifier).markAgreementCompleted();

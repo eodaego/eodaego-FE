@@ -9,6 +9,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeUserRepository implements UserRepository {
+  int submitCount = 0;
+
   @override
   Future<AgreementStatusEntity> getAgreements() async =>
       const AgreementStatusEntity(
@@ -19,15 +21,18 @@ class _FakeUserRepository implements UserRepository {
       );
 
   @override
-  Future<void> updateAgreements({required bool marketing}) async {}
+  Future<void> updateAgreements({required bool marketing}) async =>
+      submitCount++;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Widget _wrap() => ProviderScope(
+Widget _wrap([_FakeUserRepository? repo]) => ProviderScope(
   overrides: [
-    userRepositoryProvider.overrideWith((ref) => _FakeUserRepository()),
+    userRepositoryProvider.overrideWith(
+      (ref) => repo ?? _FakeUserRepository(),
+    ),
   ],
   child: ScreenUtilInit(
     designSize: const Size(393, 852),
@@ -124,6 +129,23 @@ void main() {
       await tester.tap(chevrons.last);
       await tester.pumpAndSettle();
       expect(find.text('마케팅 정보 수신 동의'), findsOneWidget);
+    });
+
+    testWidgets('시작하기를 누르면 만 14세 확인 창이 먼저 뜨고, 답하기 전에는 동의를 보내지 않는다', (
+      tester,
+    ) async {
+      _useDesignViewport(tester);
+      final repo = _FakeUserRepository();
+      await tester.pumpWidget(_wrap(repo));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('전체 동의하기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('동의하고 시작하기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('만 14세 이상인가요?'), findsOneWidget);
+      expect(repo.submitCount, 0);
     });
   });
 }
