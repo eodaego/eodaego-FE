@@ -7,6 +7,9 @@ class RoutePaths {
   static const String splash = '/';
   static const String login = '/login';
   static const String onboarding = '/onboarding';
+
+  /// 마이페이지에서 앱 소개를 다시 보는 경로. 끝나면 이전 화면으로 돌아간다.
+  static const String onboardingReplay = '$onboarding?replay=1';
   static const String nicknameSetup = '/nickname-setup';
   static const String agreement = '/agreement';
   static const String home = '/home';

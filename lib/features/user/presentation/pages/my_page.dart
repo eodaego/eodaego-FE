@@ -202,6 +202,13 @@ class _MyPageState extends ConsumerState<MyPage> {
                 },
               )
             else ...[
+              // Guests are debug-only, so the replay stays member-only.
+              // 게스트는 디버깅용이라 다시 보기는 회원 메뉴에만 둔다.
+              _MenuRow(
+                title: '앱 소개 다시 보기',
+                onTap: () => context.push(RoutePaths.onboardingReplay),
+              ),
+              const Divider(color: AppColors.line, height: 1),
               _MenuRow(
                 title: '약관과 정책',
                 onTap: () => context.push(RoutePaths.mypageAgreements),

@@ -145,8 +145,12 @@ GoRouter router(Ref ref) {
       GoRoute(
         path: RoutePaths.onboarding,
         name: RoutePaths.onboardingName,
-        pageBuilder: (context, state) =>
-            NoTransitionPage(key: state.pageKey, child: const OnboardingPage()),
+        pageBuilder: (context, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: OnboardingPage(
+            replay: state.uri.queryParameters['replay'] == '1',
+          ),
+        ),
       ),
       GoRoute(
         path: RoutePaths.nicknameSetup,

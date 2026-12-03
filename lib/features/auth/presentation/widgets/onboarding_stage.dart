@@ -12,16 +12,18 @@ import '../../../../core/constants/text_styles.dart';
 import '../../../../core/widgets/route_arrows.dart';
 import '../../../course/domain/entities/course_options.dart';
 import '../../../map/presentation/park_map_data.dart';
+import 'onboarding_park_painter.dart';
 
 /// 공원 약도 한 장을 비추는 카메라 — 경찰과 도둑 튜토리얼과 같은 방식이다.
 ///
-/// 장면이 바뀌어도 그림을 갈아 끼우지 않고 이 값만 움직인다. 방향(좌우 회전)은
-/// 고정이라 화면이 돌지 않는다. [cx]·[cy]는 지도 한가운데에서 얼마나 비껴 보는지
-/// (지도 픽셀 단위)이다.
+/// 장면이 바뀌어도 그림을 갈아 끼우지 않고 이 값만 움직인다. [yaw]로 지도를
+/// 좌우로 돌려 보는 방향을 바꾼다. [cx]·[cy]는 지도 한가운데에서 얼마나 비껴
+/// 보는지(지도 픽셀 단위)이다.
 class OnboardingCamera {
   const OnboardingCamera({
     required this.tilt,
     required this.scale,
+    this.yaw = 0,
     this.cx = 0,
     this.cy = 0,
   });
@@ -29,8 +31,19 @@ class OnboardingCamera {
   /// 지도를 눕힌 각도(도). 0이면 위에서 내려다본다.
   final double tilt;
   final double scale;
+
+  /// 지도를 좌우로 돌린 각도(도). 0이면 약도가 반듯하게 놓인다.
+  final double yaw;
   final double cx;
   final double cy;
+
+  OnboardingCamera copyWith({double? yaw}) => OnboardingCamera(
+    tilt: tilt,
+    scale: scale,
+    yaw: yaw ?? this.yaw,
+    cx: cx,
+    cy: cy,
+  );
 
   static OnboardingCamera lerp(
     OnboardingCamera a,
@@ -39,6 +52,7 @@ class OnboardingCamera {
   ) => OnboardingCamera(
     tilt: a.tilt + (b.tilt - a.tilt) * t,
     scale: a.scale + (b.scale - a.scale) * t,
+    yaw: a.yaw + (b.yaw - a.yaw) * t,
     cx: a.cx + (b.cx - a.cx) * t,
     cy: a.cy + (b.cy - a.cy) * t,
   );
@@ -58,6 +72,7 @@ class OnboardingFrame {
     this.flash = false,
     this.quiz = false,
     this.quizCorrect = false,
+    this.focus = false,
     this.count = 0,
   });
 
@@ -78,30 +93,66 @@ class OnboardingFrame {
   final bool flash;
   final bool quiz;
   final bool quizCorrect;
+
+  /// 찍는 장면 — 마커와 마스코트를 치워 네모 안에 나무만 보이게 한다.
+  final bool focus;
   final int count;
 }
 
-/// 맹수마을(동물) — 퀴즈로 맞히는 친구.
-const Offset onboardingTargetAt = Offset(0.5812, 0.5636);
+/// 찾을 친구 — 공원 한가운데 잔디밭의 큰 느티나무(식물). 찍고 퀴즈로 맞힌다.
+const Offset onboardingTargetAt = Offset(0.4356, 0.4847);
+
+/// 마스코트가 나무를 가리지 않게 서는 자리(나무 왼쪽).
+const Offset onboardingKidSpot = Offset(0.376, 0.4685);
 const Offset _gateMain = Offset(0.0977, 0.4955);
 
-/// 약도 가로세로 비(`map_v6.jpg`).
-const _mapAspect = 1010 / 619;
+/// 약도 가로세로 비(`map_v6.jpg`). 공원 모형도 같은 비로 그린다.
+final _mapAspect = mapPixelSize.width / mapPixelSize.height;
 const double _worldW = 900;
-const double _worldH = _worldW / _mapAspect;
+final double _worldH = _worldW / _mapAspect;
 
 /// 지도 곳곳에 숨은 친구들. 앞의 하나가 퀴즈로 맞히는 친구다.
 const _pins = <({Offset at, DogamCategory category})>[
-  (at: onboardingTargetAt, category: DogamCategory.animal),
-  (at: Offset(0.4228, 0.6122), category: DogamCategory.plant), // 식물원
+  (at: onboardingTargetAt, category: DogamCategory.plant),
+  (at: Offset(0.693, 0.533), category: DogamCategory.plant), // 동쪽 잔디밭
   (at: Offset(0.2468, 0.4364), category: DogamCategory.place), // 음악분수
   (at: Offset(0.7573, 0.3157), category: DogamCategory.place), // 무지개분수
   (at: Offset(0.5056, 0.5459), category: DogamCategory.animal), // 꼬마동물마을
 ];
 
+/// 지도 위에 서 있는 나무(약도 픽셀). 카메라가 돌면 바닥과 어긋나 보이며 깊이를 만든다.
+const _treesPx = <Offset>[
+  Offset(390, 45),
+  Offset(500, 35),
+  Offset(590, 30),
+  Offset(660, 45),
+  Offset(700, 92),
+  Offset(350, 70),
+  Offset(212, 118),
+  Offset(160, 232),
+  Offset(172, 382),
+  Offset(205, 420),
+  Offset(380, 508),
+  Offset(440, 522),
+  Offset(600, 548),
+  Offset(732, 462),
+  Offset(752, 382),
+  Offset(735, 262),
+  Offset(782, 236),
+  Offset(875, 196),
+  Offset(905, 96),
+  Offset(500, 122),
+  Offset(410, 236),
+  Offset(522, 142),
+  Offset(470, 256),
+  Offset(332, 190),
+  Offset(250, 520),
+  Offset(630, 300),
+];
+
 /// 코스 장면의 정류장. 첫 곳은 이미 담은 친구다.
 const _stops = <({Offset at, DogamCategory category})>[
-  (at: onboardingTargetAt, category: DogamCategory.animal), // 맹수마을
+  (at: onboardingTargetAt, category: DogamCategory.plant), // 느티나무
   (at: Offset(0.5452, 0.7828), category: DogamCategory.animal), // 바다동물관
   (at: Offset(0.2468, 0.4364), category: DogamCategory.place), // 음악분수
   (at: Offset(0.5056, 0.5459), category: DogamCategory.animal), // 꼬마동물마을
@@ -117,12 +168,14 @@ class OnboardingStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final cam = frame.camera;
     final tilt = cam.tilt * math.pi / 180;
+    final yaw = cam.yaw * math.pi / 180;
 
-    // 지도를 눕히고 원근을 준다. 곱하는 순서는 확대 → 기울이기 → 이동이다.
+    // 지도를 눕히고 원근을 준다. 곱하는 순서는 확대 → 기울이기 → 돌리기 → 이동이다.
     final world = Matrix4.identity()
-      ..setEntry(3, 2, -1 / 1100)
+      ..setEntry(3, 2, -1 / 900)
       ..scaleByDouble(cam.scale, cam.scale, cam.scale, 1)
       ..rotateX(tilt)
+      ..rotateZ(yaw)
       ..translateByDouble(-cam.cx, -cam.cy, 0, 1);
 
     return ClipRect(
@@ -148,7 +201,7 @@ class OnboardingStage extends StatelessWidget {
                   child: Transform(
                     alignment: Alignment.center,
                     transform: world,
-                    child: _World(frame: frame, tilt: tilt),
+                    child: _World(frame: frame, tilt: tilt, yaw: yaw),
                   ),
                 ),
               ),
@@ -162,10 +215,11 @@ class OnboardingStage extends StatelessWidget {
 }
 
 class _World extends StatelessWidget {
-  const _World({required this.frame, required this.tilt});
+  const _World({required this.frame, required this.tilt, required this.yaw});
 
   final OnboardingFrame frame;
   final double tilt;
+  final double yaw;
 
   Offset _px(Offset n) => Offset(n.dx * _worldW, n.dy * _worldH);
 
@@ -184,25 +238,7 @@ class _World extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(40),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x142B2B28),
-                    blurRadius: 40,
-                    offset: Offset(0, 30),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(40),
-                child: Image.asset(
-                  'assets/images/course/map_v6.jpg',
-                  fit: BoxFit.fill,
-                ),
-              ),
-            ),
+            child: CustomPaint(painter: OnboardingParkPainter(yaw: yaw)),
           ),
           Positioned.fill(
             child: IgnorePointer(
@@ -216,13 +252,35 @@ class _World extends StatelessWidget {
               ),
             ),
           ),
+          for (var i = 0; i < _treesPx.length; i++)
+            _actor(
+              at: Offset(
+                _treesPx[i].dx / mapPixelSize.width,
+                _treesPx[i].dy / mapPixelSize.height,
+              ),
+              width: 34,
+              height: 46,
+              visible: true,
+              delay: Duration(milliseconds: 400 + 40 * i),
+              child: _Tree(shade: (i % 3) / 3),
+            ),
+          // The tree to find, bigger than the rest.
+          // 찾을 나무 — 다른 나무보다 크게 세운다.
+          _actor(
+            at: onboardingTargetAt,
+            width: 84,
+            height: 116,
+            visible: true,
+            delay: const Duration(milliseconds: 300),
+            child: const _Tree(shade: .35),
+          ),
           for (var i = 0; i < _pins.length; i++)
             _actor(
               at: _pins[i].at,
               width: 70,
               height: 90,
               shadow: true,
-              visible: frame.showPins && !frame.showStops,
+              visible: frame.showPins && !frame.showStops && !frame.focus,
               delay: Duration(milliseconds: 220 * i),
               child: _Pin(
                 category: _pins[i].category,
@@ -252,9 +310,10 @@ class _World extends StatelessWidget {
             width: 110,
             height: 110,
             child: _Pop(
-              visible: frame.showKid,
+              visible: frame.showKid && !frame.focus,
               child: _Upright(
                 tilt: tilt,
+                yaw: yaw,
                 child: Image.asset(
                   AppAssets.celebrateMascot,
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -306,6 +365,7 @@ class _World extends StatelessWidget {
           Positioned.fill(
             child: _Upright(
               tilt: tilt,
+              yaw: yaw,
               child: _Pop(visible: visible, delay: delay, child: child),
             ),
           ),
@@ -315,18 +375,22 @@ class _World extends StatelessWidget {
   }
 }
 
-/// 눕힌 지도 위에서 발밑을 기준으로 세워 세운다.
+/// 눕히고 돌린 지도 위에서 발밑을 기준으로 세워 카메라를 보게 한다.
+/// 지도에 건 회전(기울기 다음 돌리기)을 거꾸로 풀어 준다.
 class _Upright extends StatelessWidget {
-  const _Upright({required this.tilt, required this.child});
+  const _Upright({required this.tilt, required this.yaw, required this.child});
 
   final double tilt;
+  final double yaw;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return Transform(
       alignment: Alignment.bottomCenter,
-      transform: Matrix4.identity()..rotateX(-tilt),
+      transform: Matrix4.identity()
+        ..rotateZ(-yaw)
+        ..rotateX(-tilt),
       child: child,
     );
   }
@@ -537,8 +601,10 @@ class _Hud extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: [
+        // Keep the chip below the status bar.
+        // 칩이 상태바에 겹치지 않게 안전 영역만큼 내린다.
         Positioned(
-          top: AppSpacing.base.h,
+          top: MediaQuery.paddingOf(context).top + AppSpacing.base.h,
           right: AppSpacing.base.w,
           child: _CountChip(count: frame.count),
         ),
@@ -617,7 +683,7 @@ class _BracketPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = DogamCategory.animal.color
+      ..color = DogamCategory.plant.color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5
       ..strokeCap = StrokeCap.round;
@@ -688,9 +754,9 @@ class _QuizCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            DogamCategory.animal.label,
+            DogamCategory.plant.label,
             style: AppTextStyles.tag13Bold.copyWith(
-              color: DogamCategory.animal.dark,
+              color: DogamCategory.plant.dark,
             ),
           ),
           SizedBox(height: 6.h),
@@ -698,11 +764,62 @@ class _QuizCard extends StatelessWidget {
             '이 친구 이름이 뭘까요?',
             style: AppTextStyles.display19.copyWith(color: AppColors.ink),
           ),
-          option('너구리'),
-          option('호랑이', answer: true),
-          option('수달'),
+          option('소나무'),
+          option('느티나무', answer: true),
+          option('단풍나무'),
         ],
       ),
     );
   }
+}
+
+/// 둥근 잎 나무 한 그루. [shade]가 클수록 짙은 초록이다.
+class _Tree extends StatelessWidget {
+  const _Tree({required this.shade});
+
+  final double shade;
+
+  @override
+  Widget build(BuildContext context) {
+    final leaf = Color.lerp(
+      const Color(0xFF6CC24A),
+      const Color(0xFF3E8E3A),
+      shade,
+    )!;
+    return CustomPaint(painter: _TreePainter(leaf));
+  }
+}
+
+class _TreePainter extends CustomPainter {
+  _TreePainter(this.leaf);
+
+  final Color leaf;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(w / 2, h - 2), width: w * .7, height: 6),
+      Paint()..color = const Color(0x33000000),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w / 2 - 3, h * .55, 6, h * .45),
+        const Radius.circular(2),
+      ),
+      Paint()..color = const Color(0xFF8A5A36),
+    );
+    final dark = Color.lerp(leaf, Colors.black, .18)!;
+    canvas.drawCircle(Offset(w * .5, h * .42), w * .42, Paint()..color = dark);
+    canvas.drawCircle(Offset(w * .46, h * .36), w * .36, Paint()..color = leaf);
+    canvas.drawCircle(
+      Offset(w * .38, h * .26),
+      w * .12,
+      Paint()..color = Color.lerp(leaf, Colors.white, .35)!,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TreePainter old) => old.leaf != leaf;
 }
