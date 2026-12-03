@@ -77,6 +77,21 @@ void main() {
     await _drain(tester);
   });
 
+  testWidgets('course_scene_shows_one_collected_when_scenes_are_tapped_fast', (
+    tester,
+  ) async {
+    await _pump(tester);
+
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.text(onboardingNextLabel));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    expect(find.text('오늘 갈 코스도\n짜 줘요'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    await _drain(tester);
+  });
+
   testWidgets('skip_jumps_to_last_scene', (tester) async {
     await _pump(tester);
 
@@ -114,6 +129,59 @@ void main() {
     expect(container.read(onboardingSeenProvider), isTrue);
     expect(find.text('LOGIN_PAGE'), findsOneWidget);
     expect(await OnboardingPrefs.loadSeen(), isTrue);
+    await _drain(tester);
+  });
+
+  testWidgets('replay_close_returns_to_previous_page_without_marking_seen', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, _) => Scaffold(
+            body: TextButton(
+              onPressed: () => context.push('/replay'),
+              child: const Text('MY_PAGE'),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/replay',
+          builder: (_, _) => const OnboardingPage(replay: true),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: ScreenUtilInit(
+          designSize: const Size(393, 852),
+          builder: (context, _) => MaterialApp.router(routerConfig: router),
+        ),
+      ),
+    );
+    await tester.tap(find.text('MY_PAGE'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.text(onboardingSkipLabel));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text(onboardingStartLabel), findsNothing);
+    await tester.tap(find.text(onboardingReplayCloseLabel));
+    // Let the pop transition finish so the page leaves the tree.
+    // 뒤로 가는 화면 전환이 끝나야 소개 화면이 트리에서 빠진다.
+    await tester.pumpAndSettle();
+
+    expect(find.text('MY_PAGE'), findsOneWidget);
+    expect(find.text(onboardingTagline), findsNothing);
+    expect(
+      (await SharedPreferences.getInstance()).getBool('onboarding_seen'),
+      isNull,
+    );
     await _drain(tester);
   });
 }
